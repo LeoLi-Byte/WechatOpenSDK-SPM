@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 用法: ./update_sdk.sh 2.0.8
-# 下载指定版本的微信 OpenSDK XCFramework，替换仓库中的 WechatOpenSDK.xcframework，提交、打 tag 并推送。
+# 用法: ./scripts/update_sdk.sh 2.0.8
+# 下载指定版本的微信 OpenSDK XCFramework，替换仓库中的 WechatOpenSDK.xcframework，
+# 重新生成 WechatOpenSDK-Dynamic.xcframework，然后提交、打 tag 并推送。
 set -euo pipefail
 
 VERSION="${1:-}"
@@ -13,8 +14,9 @@ if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
   exit 1
 fi
 
-ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FRAMEWORK_NAME="WechatOpenSDK.xcframework"
+DYNAMIC_FRAMEWORK_NAME="WechatOpenSDK-Dynamic.xcframework"
 URL="https://dldir1.qq.com/WechatWebDev/opensdk/XCFramework/OpenSDK${VERSION}.zip"
 ZIP_FILE="$ROOT_DIR/OpenSDK${VERSION}.zip"
 WORK_DIR="$(mktemp -d)"
@@ -58,13 +60,16 @@ find "$ROOT_DIR/$FRAMEWORK_NAME" -name '.DS_Store' -delete
 echo "==> 删除 zip"
 rm -f "$ZIP_FILE"
 
+echo "==> 重新生成 $DYNAMIC_FRAMEWORK_NAME"
+"$ROOT_DIR/scripts/build_dynamic_xcframework.sh"
+
 echo "==> 提交"
-git add -A "$FRAMEWORK_NAME"
+git add -A "$FRAMEWORK_NAME" "$DYNAMIC_FRAMEWORK_NAME"
 if git diff --cached --quiet; then
   echo "没有变化，无需提交（可能已是 $VERSION）"
   exit 0
 fi
-git commit -m "framework to $VERSION"
+git commit -m "bump framework to $VERSION"
 
 echo "==> 打 tag $VERSION 并推送"
 git tag "$VERSION"
